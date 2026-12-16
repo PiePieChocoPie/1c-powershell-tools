@@ -15,9 +15,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (!$env:ONEC_BASE_PATH -or !(Test-Path -LiteralPath $env:ONEC_BASE_PATH -PathType Container)) { throw 'Укажите каталог файловой базы в ONEC_BASE_PATH' }
+. (Join-Path $PSScriptRoot 'Connection-1C.ps1')
+$baseConnection = Get-OneCConnectionPrefix
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$basePath = $env:ONEC_BASE_PATH
 $credentialPath = Join-Path $env:LOCALAPPDATA 'Codex1C\1C.credential.xml'
 
 if ($Action -notin @('List', 'TestCopyAndPost') -and [string]::IsNullOrWhiteSpace($Number)) {
@@ -85,11 +85,12 @@ function Find-DocumentByReference {
 $password = $Credential.GetNetworkCredential().Password
 $escapedPassword = $password.Replace('"', '""')
 try {
-    $connector = New-Object -ComObject 'V83.COMConnector'
+    $connector = Open-OneCConnector
     $username = $Credential.UserName.Replace('"', '""')
-    $connectionString = 'File="{0}";Usr="{1}";Pwd="{2}";' -f $basePath, $username, $escapedPassword
+    $connectionString = $baseConnection + ('Usr="{0}";Pwd="{1}";' -f $username, $escapedPassword)
     $session = $connector.Connect($connectionString)
 } catch {
+    Close-OneCConnector $connector
     $failure = $_.Exception.GetBaseException()
     $cleanMessage = $failure.Message
     if ($password.Length) {
@@ -175,12 +176,5 @@ try {
     if ([Runtime.InteropServices.Marshal]::IsComObject($session)) {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($session)
     }
-    if ([Runtime.InteropServices.Marshal]::IsComObject($connector)) {
-        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($connector)
-    }
+    Close-OneCConnector $connector
 }
-
-
-
-
-

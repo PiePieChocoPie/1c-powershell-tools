@@ -4,35 +4,40 @@ param(
     [string]$Product,
     [ValidateRange(1, 1000)]
     [int]$Limit = 20,
-    [switch]$SaveCredential
+    [switch]$SaveCredential,
+    [PSCredential]$Credential
 )
 
 $ErrorActionPreference = 'Stop'
-if (!$env:ONEC_BASE_PATH -or !(Test-Path -LiteralPath $env:ONEC_BASE_PATH -PathType Container)) { throw 'Укажите каталог файловой базы в ONEC_BASE_PATH' }
+. (Join-Path $PSScriptRoot 'Connection-1C.ps1')
+$baseConnection = Get-OneCConnectionPrefix
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$basePath = $env:ONEC_BASE_PATH
 $credentialDirectory = Join-Path $env:LOCALAPPDATA 'Codex1C'
 $credentialPath = Join-Path $credentialDirectory '1C.credential.xml'
 
-if ($SaveCredential -or !(Test-Path -LiteralPath $credentialPath)) {
+if (!$Credential -and ($SaveCredential -or !(Test-Path -LiteralPath $credentialPath))) {
     $username = Read-Host 'Логин 1С 1С'
     $securePassword = Read-Host 'Пароль 1С 1С' -AsSecureString
     if ([string]::IsNullOrWhiteSpace($username) -or $securePassword.Length -eq 0) {
         throw 'Для входа укажите логин и пароль 1С.'
     }
-    $credential = [PSCredential]::new($username, $securePassword)
-} else {
-    $credential = Import-Clixml -LiteralPath $credentialPath
+    $Credential = [PSCredential]::new($username, $securePassword)
+} elseif (!$Credential) {
+    $Credential = Import-Clixml -LiteralPath $credentialPath
+}
+if (!$Credential.GetNetworkCredential().Password.Length) {
+    throw 'Для входа укажите пароль 1С.'
 }
 
-$password = $credential.GetNetworkCredential().Password
+$password = $Credential.GetNetworkCredential().Password
 $escapedPassword = $password.Replace('"', '""')
 try {
-    $connector = New-Object -ComObject 'V83.COMConnector'
+    $connector = Open-OneCConnector
     $username = $credential.UserName.Replace('"', '""')
-    $connectionString = 'File="{0}";Usr="{1}";Pwd="{2}";' -f $basePath, $username, $escapedPassword
+    $connectionString = $baseConnection + ('Usr="{0}";Pwd="{1}";' -f $username, $escapedPassword)
     $session = $connector.Connect($connectionString)
 } catch {
+    Close-OneCConnector $connector
     $failure = $_.Exception.GetBaseException()
     $cleanMessage = $failure.Message.Replace($escapedPassword, '[скрыто]').Replace($password, '[скрыто]')
     throw ('Ошибка входа 0x{0:X8}. {1}' -f $failure.HResult, $cleanMessage)
@@ -97,11 +102,10 @@ try {
 
     ConvertTo-Json -InputObject ($rows.ToArray()) -Depth 3
 } finally {
-    foreach ($object in @($selection, $query, $session, $connector)) {
+    foreach ($object in @($selection, $query, $session)) {
         if ($null -ne $object -and [Runtime.InteropServices.Marshal]::IsComObject($object)) {
             [void][Runtime.InteropServices.Marshal]::ReleaseComObject($object)
         }
     }
+    Close-OneCConnector $connector
 }
-
-

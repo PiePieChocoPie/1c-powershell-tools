@@ -1,9 +1,10 @@
 ﻿$ErrorActionPreference = 'Stop'
-if (!$env:ONEC_BASE_PATH -or !(Test-Path -LiteralPath $env:ONEC_BASE_PATH -PathType Container)) { throw 'Укажите каталог файловой базы в ONEC_BASE_PATH' }
+. (Join-Path $PSScriptRoot 'Connection-1C.ps1')
+$baseConnection = Get-OneCConnectionPrefix
 Add-Type -AssemblyName System.Windows.Forms
 
 $form = New-Object Windows.Forms.Form
-$form.Text = '1С — проверка входа в 1С'
+$form.Text = '1С — проверка подключения'
 $form.ClientSize = New-Object Drawing.Size(510,230)
 $form.StartPosition = 'CenterScreen'
 $form.TopMost = $true
@@ -46,18 +47,23 @@ $button.Add_Click({
     $escapedPassword = $password.Replace('"', '""')
 
     try {
-        $connector = New-Object -ComObject V83.COMConnector
+        $connector = Open-OneCConnector
         $username = $login.Text.Replace('"', '""')
-        $connectionString = 'File="{2}";Usr="{0}";Pwd="{1}";' -f $username, $escapedPassword, $env:ONEC_BASE_PATH
+        $connectionString = $baseConnection + ('Usr="{0}";Pwd="{1}";' -f $username, $escapedPassword)
         $session = $connector.Connect($connectionString)
-        $status.Text = 'Вход выполнен. Конфигурация: {0} {1}' -f $session.Metadata.Name, $session.Metadata.Version
+        $metadata = Get-OneCProperty $session 'Metadata'
+        $status.Text = 'Вход выполнен. Конфигурация: {0} {1}' -f (Get-OneCProperty $metadata 'Name'), (Get-OneCProperty $metadata 'Version')
     } catch {
         $errorDetails = $_.Exception.GetBaseException()
         $message = $errorDetails.Message.Replace($escapedPassword, '[скрыто]').Replace($password, '[скрыто]')
         $status.Text = 'Ошибка 0x{0:X8}. {1}' -f $errorDetails.HResult, $message
     } finally {
-        $session = $null
-        $connector = $null
+        foreach ($object in @($metadata, $session)) {
+            if ($null -ne $object -and [Runtime.InteropServices.Marshal]::IsComObject($object)) {
+                [void][Runtime.InteropServices.Marshal]::ReleaseComObject($object)
+            }
+        }
+        Close-OneCConnector $connector
         $connectionString = $null
         $escapedPassword = $null
         $password = $null

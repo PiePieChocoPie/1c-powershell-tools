@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+    <assemblyIdentity type="win32" name="1C.PowerShellTools.COM" version="1.0.0.0" processorArchitecture="amd64" />
+    <file name="comcntr.dll">
+        <comClass clsid="{BBAB44B3-6C80-43B1-AFEC-3094B12122BE}" threadingModel="Both" tlbid="{88511CA9-1078-460E-B99A-79528B8F0A17}" progid="V83.COMConnector" />
+        <typelib tlbid="{88511CA9-1078-460E-B99A-79528B8F0A17}" version="1.0" helpdir="" />
+    </file>
+</assembly>

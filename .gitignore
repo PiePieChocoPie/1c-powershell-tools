@@ -5,3 +5,4 @@
 *.cfe
 *.log
 .env*
+/comcntr.dll
